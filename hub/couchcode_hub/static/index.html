@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couch Code</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Couch Code</h1>
+  <span id="conn" class="conn off">sin conexion</span>
+</header>
+
+<p class="notice">
+  Esta pagina muestra los avisos de Claude Code. Cuando Claude pide permiso y esta esperando, puedes
+  <strong>aprobar solo esa vez</strong> o denegar. "Permitir siempre" no es posible desde aqui. Si nadie
+  responde en unos 2 minutos, la pregunta sigue en la terminal del PC.
+</p>
+
+<section id="pair-view" hidden>
+  <h2>Emparejar este telefono</h2>
+  <p>Escribe el codigo de 6 digitos que muestra el hub en el PC.</p>
+  <form id="pair-form" autocomplete="off">
+    <label>Codigo
+      <input id="pair-code" inputmode="numeric" pattern="\d{6}" maxlength="6" required>
+    </label>
+    <label>Nombre del dispositivo
+      <input id="pair-name" maxlength="40" value="Mi telefono" required>
+    </label>
+    <button type="submit">Emparejar</button>
+  </form>
+  <p id="pair-error" class="error" hidden></p>
+</section>
+
+<section id="list-view" hidden>
+  <div class="toolbar">
+    <h2>Solicitudes abiertas</h2>
+    <button id="refresh" type="button" class="secondary">Actualizar</button>
+  </div>
+  <p id="empty" class="empty" hidden>Nada pendiente. Claude no necesita nada ahora.</p>
+  <ul id="requests"></ul>
+  <p class="foot">
+    <button id="forget" type="button" class="link">Olvidar este dispositivo en este navegador</button>
+    <span>(para revocarlo del todo: <code>py -m couchcode_hub devices revoke &lt;id&gt;</code> en el PC)</span>
+  </p>
+</section>
+
+<template id="req-tpl">
+  <li class="req">
+    <div class="meta">
+      <span class="prio"></span>
+      <span class="project"></span>
+      <span class="when"></span>
+      <span class="status"></span>
+    </div>
+    <h3 class="title"></h3>
+    <pre class="message"></pre>
+    <div class="decision" hidden>
+      <p class="detail-tool"></p>
+      <p class="detail-desc" hidden></p>
+      <pre class="detail-summary"></pre>
+      <div class="decide-actions">
+        <button type="button" class="approve">Aprobar (una vez)</button>
+        <button type="button" class="deny">Denegar</button>
+      </div>
+    </div>
+    <p class="decision-note" hidden></p>
+    <div class="media" hidden>
+      <img class="thumb" alt="Fotograma del medio">
+      <p class="media-info"></p>
+    </div>
+    <div class="actions">
+      <button type="button" class="seen">Visto</button>
+      <button type="button" class="later secondary">Despues (10 min)</button>
+    </div>
+    <p class="hint">Si es un permiso, respondelo en la terminal del PC.</p>
+  </li>
+</template>
+</body>
+</html>

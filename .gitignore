@@ -1,0 +1,64 @@
+# Entornos y caches de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Datos de ejecucion del hub (normalmente viven en %APPDATA%\CouchCode, pero por si acaso)
+runtime/
+data/
+cache/
+logs/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Secretos y certificados (nunca al repositorio)
+hook_secret
+*.secret
+secrets/
+certs/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.env
+.env.*
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Salidas de compilacion y artefactos Android (nunca al repositorio)
+build/
+dist/
+out/
+*.apk
+*.aab
+*.keystore
+*.jks
+local.properties
+.gradle/
+
+# Datos de prueba del hub creados por pruebas/humo
+.couchcode-test/
+tv-info/*.png
+
+# Configuracion local y archivos generados de la app de TV (build.sh)
+experiments/android-poc/hub.env
+experiments/android-poc/gen/
+experiments/android-poc/res/xml/network_security_config.xml
+experiments/android-poc/res/raw/
+
+# Notas personales e investigacion con datos del entorno (se quedan en disco, no en git)
+tv-info/
+research_notes/
+reports/

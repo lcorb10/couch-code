@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GENERADO por build.sh desde templates/network_security_config.xml.in. No editar ni subir a git.
+  Solo HTTPS. Hacia el hub del PC (@HUB_HOST@) se confia UNICAMENTE en la CA privada
+  de Couch Code (res/raw/couchcode_ca.crt), no en las CA del sistema ni del usuario.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">@HUB_HOST@</domain>
+        <trust-anchors>
+            <certificates src="@raw/couchcode_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

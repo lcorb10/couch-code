@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Iconos Couch Code</title>
+<style>
+  body{margin:0;background:transparent}
+  #banner{width:320px;height:180px;background:linear-gradient(135deg,#2a2521,#1c1a18);display:flex;align-items:center;gap:14px;padding:0 22px;box-sizing:border-box;border-bottom:4px solid #D97757;font-family:"Segoe UI",system-ui,sans-serif}
+  #banner .t{color:#f3ede6;font-weight:700;font-size:36px;line-height:1.02}
+  #banner .t span{color:#D97757}
+  #banner .s{color:#aaa096;font-size:14px;line-height:1.25;margin-top:8px}
+  #icon{width:192px;height:192px;border-radius:40px;background:#1c1a18;display:grid;place-items:center;border:6px solid #D97757;box-sizing:border-box}
+  svg{shape-rendering:crispEdges}
+</style></head><body>
+<div id="banner"><div id="m1"></div><div><div class="t">Couch<br><span>Code</span></div><div class="s">Controla tu IA<br>desde la TV</div></div></div>
+<div id="icon"><div id="m2"></div></div>
+<script>
+const BASE=["....OOOOOOOO....","...OOOOOOOOOO...","..OOOOOOOOOOOO..","..OOEEOOOOEEOO..","OOOOEEOOOOEEOOOO","OOOOOOOOOOOOOOOO","..OOOOOOOOOOOO..","..DDDDDDDDDDDD..","..O.O......O.O..","..O.O......O.O.."];
+const C={O:"#D97757",D:"#B85F42",E:"#1a1412"};
+function m(w){let r="";BASE.forEach((row,y)=>[...row].forEach((v,x)=>{if(C[v])r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${C[v]}"/>`}));return `<svg width="${w}" height="${w*10/16}" viewBox="0 0 16 10">${r}</svg>`}
+m1.innerHTML=m(104); m2.innerHTML=m(150);
+</script></body></html>

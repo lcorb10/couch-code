@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Couch Code - propuestas de diseño</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --o:#D97757; --o2:#E8956F; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#0e0e10; color:#eee; font-family: "Segoe UI", system-ui, sans-serif; padding: 24px 16px 60px; }
+  h1 { font-weight:600; margin:0 0 4px; }
+  .lead { color:#aaa; margin:0 0 28px; }
+  section { margin: 0 auto 56px; max-width: 1300px; }
+  h2 { margin: 0 0 6px; font-size: 22px; }
+  h2 span { color: var(--o); }
+  .desc { color:#bbb; margin: 0 0 14px; max-width: 900px; }
+  .frames { display:grid; gap:16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); }
+  .tv { position:relative; width:100%; aspect-ratio:16/9; border-radius:10px; overflow:hidden; border:3px solid #2a2a2e; }
+  .tv .scale { position:absolute; inset:0; width:1280px; height:720px; transform-origin:0 0; }
+  .cap { color:#888; font-size:13px; margin-top:6px; }
+  /* fondo simulando una pelicula */
+  .movie { position:absolute; inset:0; background:
+      radial-gradient(ellipse at 30% 60%, #3b5f8a 0%, transparent 55%),
+      radial-gradient(ellipse at 75% 30%, #c27c4a 0%, transparent 50%),
+      linear-gradient(160deg, #10182a, #2b2232 60%, #120d10); }
+  .movie::after { content:""; position:absolute; left:0; right:0; bottom:0; height:120px; background:linear-gradient(transparent, rgba(0,0,0,.6)); }
+  .sub { position:absolute; bottom:52px; left:0; right:0; text-align:center; font-size:30px; color:#fff; text-shadow:0 2px 6px #000; }
+  .mascots { display:flex; flex-wrap:wrap; gap:18px; margin-top:16px; }
+  .m { text-align:center; font-size:13px; color:#aaa; }
+  .m .box { width:110px; height:110px; display:grid; place-items:center; border-radius:14px; background:#1b1b1e; margin-bottom:6px; }
+  svg.px { image-rendering: pixelated; shape-rendering: crispEdges; }
+  @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  @keyframes wave { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-12deg)} }
+  .bob { animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bar { from { width:100% } to { width:0 } }
+  @keyframes slidein { from { transform: translateX(60px); opacity:0 } to { transform:none; opacity:1 } }
+</style>
+</head>
+<body>
+<h1>Couch Code · propuestas de diseño</h1>
+<p class="lead">Tres estilos, mostrados a la resolución real de tu tele (1280×720). Cada uno incluye el aviso sobre una película y la pantalla de solicitud con el PIN. Al final están los estados del muñequito, que se comparten entre los tres.</p>
+
+<section id="A"></section>
+<section id="B"></section>
+<section id="C"></section>
+
+<section>
+  <h2>El muñequito <span>· estados</span></h2>
+  <p class="desc">Personaje pixelado propio, inspirado en el estilo de Claude Code. En la tele se anima con movimientos muy ligeros: saltito, parpadeo, saludo.</p>
+  <div class="mascots" id="states"></div>
+</section>
+
+<script>
+/* ---------- Muñequito pixelado (original) ----------
+   Leyenda: O naranja, D naranja oscuro, E ojo, W brillo, . vacio, otros = accesorios */
+const BASE = [
+  "....OOOOOOOO....",
+  "...OOOOOOOOOO...",
+  "..OOOOOOOOOOOO..",
+  "..OOEEOOOOEEOO..",
+  "OOOOEEOOOOEEOOOO",
+  "OOOOOOOOOOOOOOOO",
+  "..OOOOOOOOOOOO..",
+  "..DDDDDDDDDDDD..",
+  "..O.O......O.O..",
+  "..O.O......O.O..",
+];
+const COLORS = { O:"#D97757", D:"#B85F42", E:"#1a1412", W:"#fff3ea", Y:"#F4C267", B:"#7FB3E8", G:"#7ED08B", R:"#E5675F", K:"#3a3a40", P:"#fff" };
+function variant(name){
+  let g = BASE.map(r => r.split(""));
+  const set = (r,c,v)=>{ if(g[r]) g[r][c]=v; };
+  if(name==="happy"){ // ojos cerrados felices ^ ^
+    [3,4].forEach(r=>{[4,5,10,11].forEach(c=>set(r,c,"O"))});
+    set(3,4,"E");set(3,5,"E");set(4,3,"E");set(4,6,"E"); set(3,10,"E");set(3,11,"E");set(4,9,"E");set(4,12,"E");
+  }
+  if(name==="sad"){ set(3,4,"O");set(3,11,"O"); set(5,6,"E");set(5,7,"E");set(5,8,"E");set(5,9,"E"); set(6,5,"E");set(6,10,"E"); }
+  if(name==="blink"){ set(3,4,"O");set(3,5,"O");set(3,10,"O");set(3,11,"O"); }
+  return g;
+}
+function extra(name){ // accesorios por encima, coordenadas en una rejilla 20x14 (offset 2,3)
+  const e=[];
+  if(name==="ask"){ // cartelito con ?
+    e.push(..."KKKKK".split("").map((v,i)=>[0,14+i,"P"])); e.push([1,14,"P"],[1,18,"P"],[2,14,"P"],[2,18,"P"],[3,14,"P"],[3,15,"P"],[3,16,"P"],[3,17,"P"],[3,18,"P"]);
+    e.push([1,16,"K"],[2,16,"K"],[1,15,"K"],[1,17,"K"]); e.push([4,16,"K"],[5,16,"K"]);
+  }
+  if(name==="work"){ e.push([0,16,"Y"],[1,15,"Y"],[1,17,"Y"],[2,16,"Y"],[1,16,"K"]); e.push([12,3,"K"],[12,4,"K"],[12,5,"K"],[12,14,"K"],[12,15,"K"],[12,16,"K"],[12,6,"K"],[12,13,"K"]); }
+  if(name==="happy"){ e.push([0,1,"Y"],[1,0,"Y"],[1,2,"Y"],[2,1,"Y"],[0,18,"Y"],[1,17,"Y"],[1,19,"Y"],[2,18,"Y"]); }
+  if(name==="error"){ e.push([10,0,"K"],[10,1,"K"],[10,2,"K"],[11,3,"K"],[9,19,"K"],[10,18,"K"],[10,17,"K"],[11,16,"R"]); }
+  if(name==="wave"){ e.push([3,0,"O"],[2,0,"O"],[1,0,"O"],[1,1,"O"]); }
+  return e;
+}
+function mascot(name="idle", size=96){
+  const g = variant(name==="happy"?"happy":name==="error"?"sad":name==="blink"?"blink":"idle");
+  const W=20,H=14, ox=2, oy=3;
+  let rects="";
+  g.forEach((row,r)=>row.forEach((v,c)=>{ if(v!=="."&&COLORS[v]) rects+=`<rect x="${c+ox}" y="${r+oy}" width="1" height="1" fill="${COLORS[v]}"/>`; }));
+  extra(name).forEach(([r,c,v])=>{ rects+=`<rect x="${c}" y="${r}" width="1" height="1" fill="${COLORS[v]}"/>`; });
+  return `<svg class="px" width="${size}" height="${size*H/W}" viewBox="0 0 ${W} ${H}">${rects}</svg>`;
+}
+
+/* ---------- Plantillas por estilo ---------- */
+const STY = {
+  A: { name:"A · Terracota cálido", desc:"Oscuro cálido como Claude Code. Tarjeta sólida con borde naranja, el muñequito asomando a la izquierda y una barra que indica cuánto falta para que se cierre.",
+       card:"background:#262320;border:2px solid #D97757;border-radius:18px;color:#f3ede6;box-shadow:0 12px 40px rgba(0,0,0,.5)",
+       screen:"background:#1c1a18;color:#f3ede6", code:"background:#2d2925;color:#f7e9dc;border:1px solid #3d3631",
+       btn:"background:#2f2a26;color:#f3ede6;border:2px solid #4a423b", btnF:"background:#D97757;color:#1c1a18;border:2px solid #fff2e8;box-shadow:0 0 0 4px rgba(217,119,87,.35)",
+       chip:"background:#D97757;color:#1c1a18", font:"'Segoe UI',system-ui" },
+  B: { name:"B · Papel claro", desc:"Inspirado en claude.ai: crema claro con letra oscura y serif en los títulos. Muy legible desde el sofá y contrasta con películas oscuras.",
+       card:"background:#F5F0E8;border:0;border-radius:20px;color:#2b2622;box-shadow:0 16px 50px rgba(0,0,0,.55)",
+       screen:"background:#F5F0E8;color:#2b2622", code:"background:#ece5da;color:#2b2622;border:1px solid #ddd3c4",
+       btn:"background:#fff;color:#2b2622;border:2px solid #ddd3c4", btnF:"background:#2b2622;color:#F5F0E8;border:2px solid #2b2622;box-shadow:0 0 0 4px rgba(217,119,87,.55)",
+       chip:"background:#D97757;color:#fff", font:"Georgia,'Times New Roman',serif" },
+  C: { name:"C · Cristal con brillo", desc:"Vidrio oscuro translúcido que deja ver la película detrás, con un brillo naranja. El muñequito se sienta encima del aviso. El más llamativo y moderno.",
+       card:"background:rgba(20,20,24,.62);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.18);border-radius:22px;color:#fff;box-shadow:0 0 0 1px rgba(217,119,87,.35),0 0 40px rgba(217,119,87,.35)",
+       screen:"background:radial-gradient(ellipse at 20% 0%,#3a2218 0%,#0f0f12 55%);color:#fff", code:"background:rgba(255,255,255,.06);color:#ffe9dc;border:1px solid rgba(255,255,255,.12)",
+       btn:"background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.18)", btnF:"background:linear-gradient(135deg,#E8956F,#D97757);color:#fff;border:1px solid #ffd2bd;box-shadow:0 0 24px rgba(217,119,87,.7)",
+       chip:"background:rgba(217,119,87,.25);color:#ffb89a;border:1px solid rgba(217,119,87,.6)", font:"'Segoe UI',system-ui" },
+};
+
+function toast(k){
+  const s=STY[k];
+  const mascotPos = k==="C" ? `<div style="position:absolute;top:-58px;left:26px" class="bob">${mascot("wave",90)}</div>`
+                  : `<div style="flex:none;margin-right:18px" class="bob">${mascot("ask",96)}</div>`;
+  return `<div style="position:absolute;top:${k==="C"?84:28}px;right:28px;width:500px;${s.card};font-family:${s.font};animation:slidein .5s ease-out">
+    ${k==="C"?mascotPos:""}
+    <div style="display:flex;align-items:center;padding:22px 24px 18px">
+      ${k!=="C"?mascotPos:""}
+      <div style="min-width:0">
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
+          <span style="${s.chip};font:700 13px system-ui;letter-spacing:.06em;padding:4px 10px;border-radius:999px">BLOQUEADO</span>
+          <span style="opacity:.7;font:500 15px system-ui">mi-proyecto</span>
+        </div>
+        <div style="font-weight:700;font-size:24px;line-height:1.2">Claude necesita tu permiso</div>
+        <div style="font:500 17px Consolas,monospace;opacity:.9;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">$ npm run build</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;padding:0 24px 20px">
+      <div style="flex:1;text-align:center;padding:12px;border-radius:12px;font:700 18px system-ui;${s.btnF}">Muéstrame</div>
+      <div style="flex:1;text-align:center;padding:12px;border-radius:12px;font:600 18px system-ui;${s.btn}">Después</div>
+    </div>
+    <div style="height:5px;margin:0 18px 14px;border-radius:9px;background:rgba(128,128,128,.25);overflow:hidden">
+      <div style="height:100%;background:#D97757;animation:bar 12s linear infinite"></div></div>
+  </div>`;
+}
+
+function screen(k){
+  const s=STY[k];
+  const key=(t,f)=>`<div style="height:62px;display:grid;place-items:center;border-radius:12px;font:700 24px system-ui;${f?s.btnF:s.btn}">${t}</div>`;
+  return `<div style="position:absolute;inset:0;${s.screen};font-family:${s.font};padding:44px 56px;display:flex;gap:44px">
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+      <div style="display:flex;align-items:center;gap:16px">
+        <span style="${s.chip};font:700 14px system-ui;letter-spacing:.06em;padding:5px 12px;border-radius:999px">ESPERANDO TU DECISIÓN</span>
+        <span style="opacity:.65;font:500 17px system-ui">Proyecto mi-proyecto · Bash</span>
+      </div>
+      <div style="font-weight:700;font-size:40px;margin:18px 0 8px;line-height:1.15">Claude quiere ejecutar un comando</div>
+      <div style="opacity:.75;font:400 20px system-ui;margin-bottom:18px">Compilar el proyecto para comprobar que no hay errores.</div>
+      <div style="${s.code};border-radius:14px;padding:22px 24px;font:500 26px Consolas,monospace">$ npm run build</div>
+      <div style="margin-top:auto;display:flex;gap:14px">
+        <div style="flex:1.3;text-align:center;padding:18px;border-radius:14px;font:700 22px system-ui;${s.btnF}">Aprobar con PIN</div>
+        <div style="flex:1;text-align:center;padding:18px;border-radius:14px;font:600 22px system-ui;${s.btn}">Denegar</div>
+        <div style="flex:1;text-align:center;padding:18px;border-radius:14px;font:600 22px system-ui;${s.btn}">Después</div>
+      </div>
+      <div style="opacity:.55;font:400 15px system-ui;margin-top:12px">Aprobar vale solo para esta acción · la terminal del PC también puede responder</div>
+    </div>
+    <div style="width:330px;display:flex;flex-direction:column;align-items:center">
+      <div class="bob" style="margin:6px 0 14px">${mascot("ask",170)}</div>
+      <div style="font:700 22px system-ui;margin-bottom:10px">PIN</div>
+      <div style="display:flex;gap:12px;margin-bottom:16px">${[1,1,0,0].map(f=>`<div style="width:22px;height:22px;border-radius:50%;${f?"background:#D97757":"border:2px solid #D97757"}"></div>`).join("")}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%">
+        ${["1","2","3","4","5","6","7","8","9","⌫","0","OK"].map(t=>key(t,t==="5")).join("")}
+      </div>
+    </div>
+  </div>`;
+}
+
+for (const k of ["A","B","C"]) {
+  const s=STY[k];
+  document.getElementById(k).innerHTML = `<h2>${s.name.split("·")[0]}<span>·${s.name.split("·")[1]}</span></h2><p class="desc">${s.desc}</p>
+    <div class="frames">
+      <div><div class="tv"><div class="scale"><div class="movie"></div><div class="sub">— No mires atrás. Ya casi llegamos.</div>${toast(k)}</div></div><div class="cap">Aviso bloqueante sobre una película (doble toque + pausa)</div></div>
+      <div><div class="tv"><div class="scale">${screen(k)}</div></div><div class="cap">Pantalla "Muéstrame" con PIN (foco del control en el 5)</div></div>
+    </div>`;
+}
+const states=[["idle","Normal"],["wave","Avisando (saluda)"],["ask","Esperando decisión"],["work","Trabajando"],["happy","Aprobado"],["error","Error de conexión"]];
+document.getElementById("states").innerHTML = states.map(([n,l])=>`<div class="m"><div class="box bob">${mascot(n,92)}</div>${l}</div>`).join("");
+
+/* escalar cada pantalla 1280x720 a su marco */
+function fit(){ document.querySelectorAll(".tv").forEach(tv=>{ tv.querySelector(".scale").style.transform=`scale(${tv.clientWidth/1280})`; }); }
+addEventListener("resize",fit); fit();
+</script>
+</body>
+</html>

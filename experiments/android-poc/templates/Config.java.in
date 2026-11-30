@@ -1,0 +1,8 @@
+package com.couchcode.tv;
+
+/** GENERADO por build.sh desde templates/Config.java.in. No editar ni subir a git. */
+final class Config {
+    private Config() {}
+    /** Hub del PC en la LAN (HUB_HOST/HUB_PORT de hub.env o del entorno). */
+    static final String HUB_URL = "https://@HUB_HOST@:@HUB_PORT@";
+}

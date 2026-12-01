@@ -84,6 +84,28 @@ final class Hub {
         JSONObject json() throws Exception { return new JSONObject(body); }
     }
 
+    /** Descarga un archivo del hub (con token) a 'out', en streaming y con un tope de tamano. */
+    static long download(Context c, String path, java.io.File out, long maxBytes) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url(c) + path).openConnection();
+        h.setConnectTimeout(4000);
+        h.setReadTimeout(20000);
+        String t = token(c);
+        if (t == null) throw new IllegalStateException("sin emparejar");
+        h.setRequestProperty("Authorization", "Bearer " + t);
+        int code = h.getResponseCode();
+        if (code != 200) { h.disconnect(); throw new RuntimeException("http " + code); }
+        long total = 0;
+        try (InputStream in = h.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
+            byte[] buf = new byte[64 * 1024]; int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > maxBytes) throw new RuntimeException("archivo demasiado grande");
+                fo.write(buf, 0, n);
+            }
+        } finally { h.disconnect(); }
+        return total;
+    }
+
     static Resp call(Context c, String method, String path, String jsonBody, boolean auth) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url(c) + path).openConnection();
         h.setConnectTimeout(3000);

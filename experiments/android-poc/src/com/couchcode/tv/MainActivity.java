@@ -170,6 +170,11 @@ public class MainActivity extends Activity {
         b.setMaxLines(2);
         b.setEllipsize(TextUtils.TruncateAt.END);
         b.setOnClickListener(v -> {
+            if ("media_review".equals(type)) {
+                MediaActivity.pending(o.optString("id"), detail, o.optString("message"));
+                startActivity(new Intent(this, MediaActivity.class));
+                return;
+            }
             RequestActivity.pending(o.optString("id"), type, o.optString("title"), o.optString("project"),
                     o.optString("message"), detail, o.optBoolean("awaiting_decision", false));
             startActivity(new Intent(this, RequestActivity.class));

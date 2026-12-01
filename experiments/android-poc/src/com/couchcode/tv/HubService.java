@@ -131,6 +131,7 @@ public class HubService extends Service {
                 org.json.JSONArray qs = detail.optJSONArray("questions");
                 if (qs != null && qs.length() > 0) return trim(qs.optJSONObject(0).optString("question", ""), 120);
             }
+            if ("media_review".equals(type)) return trim(detail.optString("note", msg).replace('\n', ' '), 120);
             if ("plan".equals(type)) return trim(detail.optString("plan_preview", "").replace('\n', ' '), 120);
             String sum = detail.optString("summary", "");
             if (!sum.isEmpty()) return "$ " + trim(sum, 120);
@@ -141,6 +142,14 @@ public class HubService extends Service {
 
     private void react(String id, String type, String prio, String title, String line, String full, String project,
                        JSONObject detail, boolean awaiting) {
+        if ("media_review".equals(type)) {
+            MediaActivity.pending(id, detail, full);
+            Chime.play("bloqueante".equals(prio) ? 2 : 1);
+            if ("bloqueante".equals(prio)) pauseForReview(this);
+            OverlayManager.show(this, prio, project, title, line, true, id, 90, MascotView.State.WAVE);
+            OverlayManager.setKind("media");
+            return;
+        }
         RequestActivity.pending(id, type, title, project, full, detail, awaiting);
         switch (prio) {
             case "bloqueante":
@@ -164,12 +173,21 @@ public class HubService extends Service {
         }
     }
 
+    /** Pausa el entretenimiento una sola vez (si no lo pausamos ya) para revisar algo. */
+    static void pauseForReview(Context c) {
+        if (pausedByUs) return;
+        String p = MediaHelper.pause(c);
+        pausedByUs = p.startsWith("PAUSADO");
+        Log2.i("Pausa para revisar: " + p);
+    }
+
     /** Cierra la interfaz de Claude y reanuda el video si lo pausamos nosotros. */
     static void restore(Context c, String why) {
         Log2.i("Restaurando actividad anterior (" + why + ")");
         activeId = null;
         OverlayManager.hide(c);
         RequestActivity.closeIfOpen();
+        MediaActivity.closeIfOpen();
         if (pausedByUs) {
             pausedByUs = false;
             MAIN.postDelayed(() -> resumeWithRetry(c, 1), 800);

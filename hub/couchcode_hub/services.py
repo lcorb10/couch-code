@@ -105,3 +105,73 @@ def _fmt(s: float) -> str:
 def public_media(m: dict) -> dict:
     """Vista de un medio sin la ruta completa del PC."""
     return {k: m.get(k) for k in ("id", "name", "start_s", "end_s", "note", "meta", "created_at")}
+
+
+SHOW_PRIORITIES = ("requiere_atencion", "bloqueante")
+VERDICTS = ("ok", "problema", "comentario")
+
+
+class ShowError(ValueError):
+    """Peticion de ``show`` invalida (medios inexistentes, sin proxy, prioridad no admitida)."""
+
+
+def show_item(m: dict) -> dict:
+    """Elemento de ``detail.items``: solo el nombre del archivo, nunca la ruta del PC."""
+    meta = m.get("meta") or {}
+    return {"media_id": m["id"], "kind": meta.get("kind"), "name": m["name"],
+            "duration_s": meta.get("duration_s"), "width": meta.get("width"), "height": meta.get("height"),
+            "marker_s": meta.get("marker_s"), "clip_offset_s": meta.get("clip_offset_s") or 0.0}
+
+
+def create_show_request(cfg: Config, store: Store, media_ids: list[str], note: object = "", ask: object = None,
+                        priority: str = "requiere_atencion", project: object = "") -> dict:
+    """Crea UNA solicitud ``media_review`` con los proxies ya generados por ``show`` (D20)."""
+    from .proxy import proxy_path
+
+    if priority not in SHOW_PRIORITIES:
+        raise ShowError("prioridad no admitida")
+    if not media_ids or len(media_ids) > 20 or len(set(media_ids)) != len(media_ids):
+        raise ShowError("entre 1 y 20 medios distintos")
+    items = []
+    truncated = False
+    for mid in media_ids:
+        m = store.get_media(str(mid)[:40])
+        meta = (m or {}).get("meta") or {}
+        if not m or meta.get("source") != "show" or meta.get("kind") not in ("video", "image"):
+            raise ShowError(f"medio desconocido: {clean(mid, 40)}")
+        if not proxy_path(cfg, m["id"], meta["kind"]).exists():
+            raise ShowError(f"falta el proxy del medio {m['id']}")
+        truncated = truncated or bool(meta.get("truncated"))
+        items.append(show_item(m))
+    note_txt = clean(note, 500)
+    ask_txt = clean(ask, 300) or None
+    kinds = {i["kind"] for i in items}
+    if len(items) == 1:
+        title = "Claude quiere mostrarte un video" if kinds == {"video"} else "Claude quiere mostrarte una imagen"
+    else:
+        title = "Claude quiere mostrarte algo"
+    message = note_txt or ask_txt or ("Revisa " + ("este video" if kinds == {"video"} and len(items) == 1
+                                                   else "esto") + " y dime que te parece")
+    if truncated:
+        message += " (se muestran solo los primeros 10 minutos)"
+    return store.create_request({
+        "session_id": "media", "project": clean(project, 80) or "revision", "type": "media_review",
+        "priority": priority, "title": title, "message": clean(message, cfg.message_max_chars),
+        "source": "cli", "media_id": items[0]["media_id"],
+        "detail": {"items": items, "note": note_txt, "ask": ask_txt},
+    })
+
+
+def feedback_state(rec: dict | None) -> dict:
+    """Estado de la revision para el long poll local de la CLI (incluye el texto: solo localhost)."""
+    if not rec:
+        return {"status": "desconocida"}
+    verdict = rec.get("decision")
+    if rec.get("type") == "media_review" and verdict in VERDICTS:
+        text = (rec.get("answers") or {}).get("text") or ""
+        return {"status": "respondida", "verdict": verdict, "text": text}
+    if rec["status"] == "resolved":
+        return {"status": "descartada", "verdict": None, "text": None}
+    if rec["status"] == "postponed":
+        return {"status": "pospuesta"}
+    return {"status": "pendiente"}

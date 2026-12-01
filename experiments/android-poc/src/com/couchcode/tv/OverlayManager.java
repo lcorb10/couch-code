@@ -30,6 +30,9 @@ final class OverlayManager {
     private static View current;
     private static Runnable timeout;
     private static String reqId;   // si no es null, los botones actuan sobre una solicitud real del hub
+    private static String reqKind; // "media" abre la revision de medios
+
+    static void setKind(String k) { reqKind = k; }
 
     /** Compatibilidad con las ordenes de prueba por adb. */
     static String show(Context app, String title, String body, boolean interactive, int seconds) {
@@ -46,6 +49,7 @@ final class OverlayManager {
         if (!Settings.canDrawOverlays(app)) return "SIN PERMISO de superposicion (SYSTEM_ALERT_WINDOW)";
         hide(app);
         reqId = requestId;
+        reqKind = null;
         final Context ctx = app.getApplicationContext();
         WindowManager wm = ctx.getSystemService(WindowManager.class);
 
@@ -118,9 +122,11 @@ final class OverlayManager {
             show.setOnClickListener(v -> {
                 Log2.i("Boton Muestrame pulsado");
                 boolean real = reqId != null;
+                boolean media = "media".equals(reqKind);
                 hide(ctx);
-                ctx.startActivity(new Intent(ctx, real ? RequestActivity.class : MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                if (real) HubService.pauseForReview(ctx);   // pausa lo que se este viendo antes de abrir
+                Class<?> target = !real ? MainActivity.class : media ? MediaActivity.class : RequestActivity.class;
+                ctx.startActivity(new Intent(ctx, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             });
             later.setOnClickListener(v -> {
                 Log2.i("Boton Despues pulsado");

@@ -7,6 +7,9 @@ Comandos:
   devices revoke <id>
   media add <ruta> [--start 00:00:38] [--end 00:00:48] [--note "..."]
   media list
+  show <ruta> [<ruta> ...] [--start T] [--end T] [--note "..."] [--ask "..."] [--priority P] [--wait S] [--json]
+                       (ensena fotos/videos en la TV y espera la opinion del usuario, D20)
+  feedback <solicitud> [--wait S] [--json]   (consulta la opinion de una revision enviada con show)
   pair-code            (pide un codigo nuevo al hub en marcha)
   set-pin [PIN]        (PIN para aprobar desde la TV; sin argumento se lee de stdin)
   info                 (rutas de datos y configuracion)
@@ -32,6 +35,7 @@ from .config import (SECRET_HEADER, ConfigError, check_bind_host, get_or_create_
                      reset_acl_tree)
 from .media import MediaError
 from .services import compact_request, public_media, register_media
+from .show import add_parsers as show_parsers
 from .store import Store
 from .tlsutil import TlsError, fingerprint, generate, server_context
 
@@ -318,6 +322,8 @@ def cmd_info(args) -> int:
     print(f"PIN TV:    {'configurado' if cfg.pin_path.exists() else 'sin configurar'} ({cfg.pin_path})")
     print(f"Base:      {cfg.db_path}")
     print(f"Host:      {cfg.host}:{cfg.port}")
+    from .show import hub_running
+    print(f"Estado:    {'en marcha' if hub_running(cfg) else 'apagado'} (127.0.0.1:{cfg.port})")
     if cfg.tls_active():
         fp = fingerprint(cfg.ca_cert_path) if cfg.ca_cert_path.exists() else "(sin ca.crt)"
         print(f"TLS:       activo; CA {cfg.ca_cert_path}")
@@ -327,6 +333,7 @@ def cmd_info(args) -> int:
     print(f"Celulares: {'activados' if cfg.phone_devices_enabled else 'desactivados'}")
     print(f"Caducidad: tokens sin uso {cfg.device_idle_expiry_days} dias")
     print(f"Medios:    {cfg.media_roots}")
+    print(f"Proxies:   {cfg.cache_dir / 'proxies'} (tope {cfg.cache_max_mb} MB)")
     return 0
 
 
@@ -357,6 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--end")
     m.add_argument("--note", default="")
     m.set_defaults(fn=cmd_media)
+    show_parsers(sub)
     sub.add_parser("pair-code", help="nuevo codigo de emparejamiento").set_defaults(fn=cmd_pair_code)
     sp = sub.add_parser("set-pin", help="PIN para aprobar permisos desde la TV (solo se guarda su hash)")
     sp.add_argument("pin", nargs="?", help="4-8 digitos; si se omite se lee de stdin")

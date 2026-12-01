@@ -16,7 +16,7 @@ Couch Code avisa en el televisor cuando Claude Code necesita atencion. Si estas 
 - **Preguntas de Claude** (`AskUserQuestion`) respondibles desde el mando y **planes** (`ExitPlanMode`) aprobables con PIN.
 - **Auto-resolucion**: si respondes en el PC, la TV cierra el aviso y reanuda sola.
 - **Pantalla de inicio** en la TV con estado de la conexion, pendientes y sesiones.
-- **Revision de medios** (base): el hub puede registrar videos de carpetas permitidas y servir fragmentos y fotogramas a la TV.
+- **Revision de medios**: Claude te ensena en la TV fotos y videos de tus proyectos (`show`) y recibe tu opinion (OK, problema o comentario dictado) como texto. Ver [Revision de medios](#revision-de-medios).
 
 ## Arquitectura
 
@@ -90,7 +90,7 @@ Todos los comandos siguientes se ejecutan desde `hub\` con el Python del venv.
 .venv\Scripts\python.exe -m couchcode_hub serve
 ```
 
-Otros comandos: `pair-code` (codigo nuevo con el hub en marcha), `devices list`, `devices revoke <id>`, `media add <ruta> --start 00:00:38 --end 00:00:48 --note "..."`, `media list`, `gen-certs --server-only --ip <nueva-IP>` (si cambia la IP del PC; la CA no cambia).
+Otros comandos: `pair-code` (codigo nuevo con el hub en marcha), `devices list`, `devices revoke <id>`, `media add <ruta> --start 00:00:38 --end 00:00:48 --note "..."`, `media list`, `show <rutas>` y `feedback <id>` (ver [Revision de medios](#revision-de-medios)), `gen-certs --server-only --ip <nueva-IP>` (si cambia la IP del PC; la CA no cambia).
 
 ### 2. Firewall (PowerShell como administrador)
 
@@ -150,11 +150,27 @@ Abre "Couch Code" desde el inicio de la TV una vez para que arranque el servicio
 
 Las primeras versiones usaban el nombre provisional "Claude TV". Al ejecutar cualquier comando de `couchcode_hub` por primera vez, si existe `%APPDATA%\ClaudeTV` y no `%APPDATA%\CouchCode`, el hub copia los datos (config, secreto, PIN, CA, certificados y dispositivos) y vuelve a aplicar la ACL; la carpeta antigua no se borra. Para Claude Code cambia la ruta del script a `hooks/couchcode_notify.py`. La app de TV es nueva (`com.couchcode.tv`): instalala, concede los permisos y empareja otra vez como arriba, y desinstala la antigua (`com.claudetv.poc`).
 
+## Revision de medios
+
+Claude puede ensenarte en la TV fotos y videos de tus proyectos (renders, capturas, avances) y recibir tu opinion como texto, sin Claude Code Channels:
+
+```powershell
+# Desde cualquier carpeta (las rutas relativas se resuelven en la actual)
+hub\.venv\Scripts\python.exe hub\couchcode_cli.py show render\final.mp4 --start 00:01:12 --end 00:01:20 `
+    --note "El subtitulo se corta aqui" --ask "¿Ves el corte?"
+```
+
+1. El PC prepara una version ligera de cada archivo (MP4 H.264 de 720p, 30 fps y 3 Mbps con NVENC si hay GPU NVIDIA, o JPEG de 1280x720) en `%APPDATA%\CouchCode\cache\proxies`. Con `--start`, el clip empieza 3 s antes y la TV marca el punto exacto. Los originales no se tocan.
+2. La TV recibe el aviso "Claude quiere mostrarte un video", lo reproduce y te deja responder **OK**, **Problema** o **Comentario** (escrito o dictado).
+3. El comando espera hasta `--wait` segundos (600 por defecto) e imprime un bloque `RESULTADO DE LA REVISION EN LA TV` con el estado (`respondida`, `sin_respuesta`, `pospuesta`, `descartada`), el veredicto y tu comentario. Con `--json` lo da en JSON. Si no contestas a tiempo, `couchcode_cli.py feedback <id>` lo recoge despues.
+
+Acepta videos `mp4 mov mkv webm avi m4v` e imagenes `jpg png webp bmp gif` (hasta 20 por vez), rutas locales cualquiera (no de red ni carpetas, maximo 20 GB). A la TV solo llega el nombre del archivo, nunca rutas del PC. La skill [`skills/couch-code-show`](skills/couch-code-show/SKILL.md) le explica a Claude Code cuando usarlo: copiala a `%USERPROFILE%\.claude\skills\couch-code-show\` y cambia `<PYTHON>` y `<CLI>` por tus rutas. Contrato completo en [`docs/api.md`](docs/api.md) y decision D20.
+
 ## Datos y configuracion
 
 Todo el estado vive fuera del repositorio, en `%APPDATA%\CouchCode\` (`COUCHCODE_HOME` cambia la carpeta):
 
-- `config.json`: `host` (IP LAN del hub), `port`, `media_roots`, `priority_policy` y opcionales como `tls_enabled`, `phone_devices_enabled`, `device_idle_expiry_days` y `remote_approval_wait_s` (ver `hub/couchcode_hub/config.py`).
+- `config.json`: `host` (IP LAN del hub), `port`, `media_roots`, `priority_policy` y opcionales como `tls_enabled`, `phone_devices_enabled`, `device_idle_expiry_days`, `remote_approval_wait_s`, `cache_max_mb` (tope de la cache de proxies, 2048) y `proxy_hw_encoder` (NVENC, `true`) (ver `hub/couchcode_hub/config.py`).
 - `tls\`: `ca.crt` (publica, la fija la TV), `ca.key`, `server.crt`, `server.key`.
 - `hook_secret`, `approval_pin.json` (solo el hash), `couchcode.db`, `cache\thumbs\`, `logs\hub.log`.
 
@@ -182,10 +198,9 @@ cd hub
 
 ## Hoja de ruta
 
-1. **Modo revision de medios** (siguiente): mandar a la TV un video o fragmento del PC para revisarlo con el mando (reproduccion con Media3, marcas de tiempo y notas de vuelta a Claude).
-2. Emparejamiento por QR con la huella de la CA, sin adb.
-3. Respuestas por voz desde el mando.
-4. Paquete de instalacion del hub como servicio de Windows.
+1. Emparejamiento por QR con la huella de la CA, sin adb.
+2. Respuestas por voz desde el mando.
+3. Paquete de instalacion del hub como servicio de Windows.
 
 ## Licencia
 

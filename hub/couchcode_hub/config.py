@@ -172,6 +172,9 @@ class Config:
     decision_rate_burst: int = 6
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
+    # Revision de medios con `show` (D20): tope de la cache de proxies (LRU) y NVENC si esta disponible.
+    cache_max_mb: int = 2048
+    proxy_hw_encoder: bool = True
     # Celulares desactivados por defecto: para el movil se recomienda Remote Control, la funcion oficial de Claude.
     # Con false no se emparejan celulares, sus tokens no valen y la pagina movil muestra un aviso.
     phone_devices_enabled: bool = False
@@ -277,6 +280,11 @@ def validate_limits(cfg: Config) -> None:
         raise ConfigError("device_idle_expiry_days debe ser un entero entre 1 y 3650")
     if not isinstance(cfg.phone_devices_enabled, bool):
         raise ConfigError("phone_devices_enabled debe ser true o false")
+    c = cfg.cache_max_mb
+    if not isinstance(c, int) or isinstance(c, bool) or not 64 <= c <= 1_000_000:
+        raise ConfigError("cache_max_mb debe ser un entero entre 64 y 1000000")
+    if not isinstance(cfg.proxy_hw_encoder, bool):
+        raise ConfigError("proxy_hw_encoder debe ser true o false")
     if cfg.tls_enabled not in (None, True, False):
         raise ConfigError("tls_enabled debe ser true, false o null (automatico)")
 

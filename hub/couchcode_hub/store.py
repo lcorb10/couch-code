@@ -270,6 +270,17 @@ class Store:
              json.dumps(answers, ensure_ascii=False) if answers is not None else None, req_id))
         return self.get_request(req_id) if n == 1 else None
 
+    def claim_feedback(self, req_id: str, verdict: str, text: str, by: str, resolution: str) -> dict | None:
+        """Guarda la opinion de la TV sobre una revision de medios (atomico: gana la primera).
+
+        Reutiliza las columnas internas ``decision`` (veredicto) y ``answers`` (``{"text": ...}``), que nunca
+        se envian a los dispositivos."""
+        n = self._x(
+            "UPDATE requests SET decision=?, decided_by=?, status='resolved', resolution=?, postponed_until=NULL, "
+            "updated_at=?, answers=? WHERE id=? AND type='media_review' AND status!='resolved' AND decision IS NULL",
+            (verdict, by, resolution, time.time(), json.dumps({"text": text}, ensure_ascii=False), req_id))
+        return self.get_request(req_id) if n == 1 else None
+
     def expire_decision(self, corr: str) -> dict | None:
         """El hook dejo de esperar: ya no se admiten decisiones. Devuelve el registro si cambio."""
         rows = self._q("SELECT id FROM requests WHERE corr=? AND awaiting_decision=1", (corr,))
@@ -350,8 +361,8 @@ class Store:
 
     # ---------------- medios ----------------
     def add_media(self, path: str, name: str, start_s: float | None, end_s: float | None, note: str,
-                  meta: dict | None) -> dict:
-        mid = new_id("med")
+                  meta: dict | None, mid: str | None = None) -> dict:
+        mid = mid or new_id("med")
         self._x(
             "INSERT INTO media(id,path,name,start_s,end_s,note,meta,created_at) VALUES (?,?,?,?,?,?,?,?)",
             (mid, path, name, start_s, end_s, note, json.dumps(meta) if meta is not None else None, time.time()),

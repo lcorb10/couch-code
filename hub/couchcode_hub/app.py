@@ -10,6 +10,7 @@ import ipaddress
 import json
 import logging
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -26,7 +27,9 @@ from .intake import CORR_RE, AnswerError, HookError, process_hook, validate_answ
 from .media import MIME, MediaError, thumbnail, validate_media_path
 from .pairing import PairingManager
 from .ratelimit import TokenBucket
-from .services import compact_request, public_media, public_request, register_media
+from .proxy import PROXY_MIME, proxy_path, touch
+from .services import (SHOW_PRIORITIES, VERDICTS, ShowError, compact_request, create_show_request, feedback_state,
+                       public_media, public_request, register_media)
 from .store import DECIDABLE_TYPES, OPEN_STATUSES, STATUSES, Store
 from .textutil import clean, short_id
 from .tlsutil import fingerprint
@@ -54,6 +57,7 @@ class Hub:
     pin_guard: PinGuard
     ws_conns: dict = field(default_factory=dict)  # WebSocket -> device_id
     waiters: dict = field(default_factory=dict)  # corr -> asyncio.Event (long poll del hook)
+    fb_waiters: dict = field(default_factory=dict)  # request_id -> asyncio.Event (long poll de `show`)
     ca_fingerprint: str | None = None
 
     def authenticate(self, token: str) -> dict | None:
@@ -76,6 +80,9 @@ class Hub:
     async def publish(self, changes: list[tuple[str, dict]]) -> None:
         for kind, rec in changes:
             self.wake(rec.get("corr"))
+            ev = self.fb_waiters.pop(rec.get("id"), None)
+            if ev is not None:
+                ev.set()
             payload = compact_request(rec, self.cfg.ws_message_max_chars)
             eid = self.store.add_event(kind, payload)
             msg = json.dumps({"type": "event", "id": eid, "kind": kind, "request": payload},
@@ -235,6 +242,45 @@ class MediaBody(BaseModel):
     start: str | None = Field(default=None, max_length=16)
     end: str | None = Field(default=None, max_length=16)
     note: str = Field(default="", max_length=500)
+
+
+class MediaShowBody(BaseModel):
+    media_ids: list[str] = Field(min_length=1, max_length=20)
+    note: str = Field(default="", max_length=2000)
+    ask: str | None = Field(default=None, max_length=1000)
+    priority: str = "requiere_atencion"
+    project: str = Field(default="", max_length=260)
+
+
+FEEDBACK_MAX_CHARS = 1000
+
+
+def validate_feedback(raw: bytes) -> tuple[str, str]:
+    """Cuerpo de ``POST /v1/requests/{id}/feedback`` -> (veredicto, texto limpio). Lanza ValueError con el motivo."""
+    try:
+        body = json.loads(raw or b"")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("el cuerpo no es JSON")
+    if not isinstance(body, dict):
+        raise ValueError("el cuerpo debe ser un objeto")
+    verdict = body.get("verdict")
+    if verdict not in VERDICTS:
+        raise ValueError("verdict debe ser ok, problema o comentario")
+    text = body.get("text")
+    if text is None:
+        text = ""
+    if not isinstance(text, str):
+        raise ValueError("text debe ser texto")
+    if len(text) > FEEDBACK_MAX_CHARS * 2:
+        raise ValueError(f"el texto supera {FEEDBACK_MAX_CHARS} caracteres")
+    if any(unicodedata.category(ch) == "Cc" for ch in text):
+        raise ValueError("el texto no puede tener caracteres de control ni saltos de linea")
+    cleaned = clean(text, FEEDBACK_MAX_CHARS + 1)
+    if len(cleaned) > FEEDBACK_MAX_CHARS:
+        raise ValueError(f"el texto supera {FEEDBACK_MAX_CHARS} caracteres")
+    if verdict == "comentario" and not cleaned:
+        raise ValueError("un comentario necesita texto")
+    return verdict, cleaned
 
 
 # ---------------------------------------------------------------- fabrica
@@ -419,6 +465,40 @@ def create_app(cfg: Config, store: Store, secret: str, allowed_hosts: set[str] |
         await hub.publish(changes)
         return {"media": public_media(media), "request_id": changes[0][1]["id"]}
 
+    @app.post("/v1/admin/media/show", dependencies=[Depends(require_local_secret)])
+    async def admin_media_show(body: MediaShowBody):
+        """La CLI `show` ya genero los proxies; aqui se crea la solicitud y se avisa a la TV (D20)."""
+        if body.priority not in SHOW_PRIORITIES:
+            raise HTTPException(400, "prioridad_invalida")
+        try:
+            rec = create_show_request(hub.cfg, hub.store, body.media_ids, body.note, body.ask, body.priority,
+                                      body.project)
+        except ShowError as exc:
+            raise HTTPException(400, f"show_rechazado: {exc}")
+        await hub.publish([("request.created", rec)])
+        log.info("revision de medios %s creada con %s elemento(s)", rec["id"], len(rec["detail"]["items"]))
+        return {"request_id": rec["id"], "items": rec["detail"]["items"]}
+
+    @app.get("/v1/admin/feedback/{req_id}", dependencies=[Depends(require_local_secret)])
+    async def admin_feedback_poll(req_id: str, timeout: float = 25.0):
+        req_id = req_id[:40]
+        timeout = max(0.0, min(float(timeout), 30.0))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            ev = hub.fb_waiters.setdefault(req_id, asyncio.Event())  # antes de leer: no se pierde un aviso
+            rec = hub.store.get_request(req_id)
+            if not rec or rec["type"] != "media_review":
+                hub.fb_waiters.pop(req_id, None)
+                raise HTTPException(404, "no_encontrada")
+            state = feedback_state(rec)
+            left = deadline - loop.time()
+            if state["status"] in ("respondida", "descartada") or left <= 0:
+                return state
+            # Se re-lee la base al menos cada 5 s por si otro proceso cambio el registro.
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(ev.wait(), timeout=min(left, 5.0))
+
     # ------------------------------------------------ emparejamiento
     @app.post("/v1/pair")
     async def pair(body: PairBody, request: Request):
@@ -547,6 +627,36 @@ def create_app(cfg: Config, store: Store, secret: str, allowed_hosts: set[str] |
         await hub.publish([("request.updated", upd)])
         return {"status": "decidida", "behavior": behavior}
 
+    @app.post("/v1/requests/{req_id}/feedback")
+    async def feedback(req_id: str, request: Request, dev: dict = Depends(require_device)):
+        """Opinion de la TV sobre una revision de medios (`show`, D20). Gana la primera."""
+        req_id = req_id[:40]
+        by = "tv" if dev["kind"] == "tv" else "phone"
+        raw = await request.body()
+
+        def fail(status: int, code: str, length: int | None = None, verdict: str = "?", **extra):
+            _audit_feedback(dev, req_id, verdict, code, length)
+            return JSONResponse({"error": code, **extra}, status_code=status)
+
+        if not hub.decision_bucket.allow(dev["id"]):
+            return fail(429, "demasiadas_peticiones")
+        rec = hub.store.get_request(req_id)
+        if not rec:
+            return fail(404, "no_encontrada")
+        if rec["type"] != "media_review" or rec["status"] == "resolved":
+            return fail(409, "no_esperando")
+        try:
+            verdict, text = validate_feedback(raw)
+        except ValueError as exc:
+            return fail(422, "respuesta_invalida", detalle=str(exc))
+        resolution = "revisado_en_tv" if by == "tv" else "revisado_en_celular"
+        upd = hub.store.claim_feedback(rec["id"], verdict, text, by, resolution)
+        if upd is None:  # otro dispositivo respondio antes
+            return fail(409, "no_esperando", len(text), verdict)
+        _audit_feedback(dev, rec["id"], verdict, "recibido", len(text))
+        await hub.publish([("request.updated", upd)])
+        return {"status": "recibido"}
+
     @app.get("/v1/sessions")
     async def sessions(dev: dict = Depends(require_device)):
         return {"sessions": [{"session": short_id(s["session_id"]), "project": s["project"],
@@ -584,6 +694,20 @@ def create_app(cfg: Config, store: Store, secret: str, allowed_hosts: set[str] |
         except MediaError as exc:
             raise HTTPException(422, f"fotograma_no_disponible: {exc}")
         return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.get("/v1/media/{mid}/proxy")
+    async def media_proxy(mid: str, dev: dict = Depends(require_device)):
+        """Proxy ligero de `show` (MP4 H.264 o JPEG de max 1280x720) con Range. Ver D20."""
+        m = hub.store.get_media(mid[:40])
+        meta = (m or {}).get("meta") or {}
+        if not m or meta.get("source") != "show" or meta.get("kind") not in PROXY_MIME:
+            raise HTTPException(404, "medio_no_encontrado")
+        out = proxy_path(hub.cfg, m["id"], meta["kind"])
+        if not out.is_file():  # la limpieza LRU de la cache lo borro
+            raise HTTPException(410, "medio_no_disponible")
+        touch(out)
+        return FileResponse(out, media_type=PROXY_MIME[meta["kind"]], content_disposition_type="inline",
+                            filename=f"{m['id']}{out.suffix}", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/v1/media/{mid}")
     async def media_file(mid: str, dev: dict = Depends(require_device)):
@@ -666,6 +790,13 @@ def _audit(dev: dict, by: str, req_id: str, rec: dict | None, behavior: str, res
     tool = ((rec or {}).get("detail") or {}).get("tool") or "-"
     audit.info("decision dispositivo=%s tipo=%s solicitud=%s herramienta=%s accion=%s resultado=%s respuestas=%s",
                dev["id"], by, clean(req_id, 40), clean(tool, 80), behavior, result, ",".join(kinds or []) or "-")
+
+
+def _audit_feedback(dev: dict, req_id: str, verdict: str, result: str, length: int | None) -> None:
+    """Auditoria de la opinion de la TV: nunca el texto, solo su longitud."""
+    audit.info("feedback dispositivo=%s solicitud=%s veredicto=%s resultado=%s texto=%s", dev["id"],
+               clean(req_id, 40), verdict if verdict in VERDICTS else "?", result,
+               "-" if length is None else f"{length} caracteres")
 
 
 def _int(v) -> int | None:

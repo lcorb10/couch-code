@@ -70,6 +70,14 @@
             android:taskAffinity="com.couchcode.tv.request"
             android:screenOrientation="landscape" />
 
+        <activity
+            android:name=".MediaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.couchcode.tv.media"
+            android:screenOrientation="landscape" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

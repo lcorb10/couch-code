@@ -54,6 +54,8 @@ public class RequestActivity extends Activity {
         rId = id; rType = type; rTitle = title; rProject = project; rMessage = message; rDetail = detail; rAwaiting = awaiting;
     }
 
+    static boolean isOpen() { return current != null; }
+
     static void closeIfOpen() { RequestActivity a = current; if (a != null) a.finish(); }
 
     @Override protected void onCreate(Bundle b) {

@@ -61,6 +61,8 @@ public class MediaActivity extends Activity {
         if (rAsk != null && (rAsk.isEmpty() || "null".equals(rAsk))) rAsk = null;
     }
 
+    static boolean isOpen() { return current != null; }
+
     static void closeIfOpen() { MediaActivity a = current; if (a != null) a.finish(); }
 
     private final Runnable tick = new Runnable() {

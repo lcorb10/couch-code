@@ -28,6 +28,7 @@ final class OverlayManager {
 
     private static final Handler H = new Handler(Looper.getMainLooper());
     private static View current;
+    private static boolean currentInteractive;
     private static Runnable timeout;
     private static String reqId;   // si no es null, los botones actuan sobre una solicitud real del hub
     private static String reqKind; // "media" abre la revision de medios
@@ -47,7 +48,12 @@ final class OverlayManager {
     static String show(Context app, String prio, String project, String title, String line,
                        boolean interactive, String requestId, int seconds, MascotView.State mascotState) {
         if (!Settings.canDrawOverlays(app)) return "SIN PERMISO de superposicion (SYSTEM_ALERT_WINDOW)";
+        if (current != null && currentInteractive && !"bloqueante".equals(prio)) {
+            Log2.i("Aviso '" + title + "' omitido: hay un aviso con botones en pantalla");
+            return "OMITIDO";
+        }
         hide(app);
+        currentInteractive = interactive;
         reqId = requestId;
         reqKind = null;
         final Context ctx = app.getApplicationContext();
@@ -187,6 +193,7 @@ final class OverlayManager {
             catch (Throwable ignored) {}
             current = null;
         }
+        currentInteractive = false;
         try { ctx.stopService(new Intent(ctx, KeepAliveService.class)); } catch (Throwable ignored) {}
     }
 

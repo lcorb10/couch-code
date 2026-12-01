@@ -142,6 +142,13 @@ public class HubService extends Service {
 
     private void react(String id, String type, String prio, String title, String line, String full, String project,
                        JSONObject detail, boolean awaiting) {
+        if (RequestActivity.isOpen() || MediaActivity.isOpen()) {
+            // El usuario esta respondiendo algo: no robar foco ni cerrar el teclado.
+            if (!"bloqueante".equals(prio)) { Log2.i("Aviso " + id + " omitido (pantalla de Couch Code abierta)"); return; }
+            Chime.play(1);
+            OverlayManager.show(this, prio, project, title, line + "  (lo veras en Pendientes)", false, null, 8, MascotView.State.ASK);
+            return;
+        }
         if ("media_review".equals(type)) {
             MediaActivity.pending(id, detail, full);
             Chime.play("bloqueante".equals(prio) ? 2 : 1);

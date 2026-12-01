@@ -49,6 +49,9 @@ public class MediaActivity extends Activity {
     private double markerS = -1;
     private File currentFile;
     private boolean sent;
+    private LinearLayout bar;
+    private TextView seekToast;
+    private int barLevel = 1;   // 0 oculto, 1 info, 2 info + panel de respuesta
 
     static void pending(String id, JSONObject detail, String note) {
         rId = id;
@@ -87,7 +90,7 @@ public class MediaActivity extends Activity {
         stage.addView(image, new FrameLayout.LayoutParams(-1, -1));
 
         // Barra inferior estilo A
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackground(Theme.round(this, 0xE6262320, 18, Theme.ORANGE, 2));
         int p = Theme.dp(this, 14);
@@ -111,7 +114,7 @@ public class MediaActivity extends Activity {
         counter = Theme.text(this, "Cargando...", 14, Theme.MUTED, false);
         texts.addView(counter);
         top.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView keys = Theme.text(this, "OK pausa  ·  ◀ ▶ 5 s  ·  ▲ responder", 13, Theme.MUTED, false);
+        TextView keys = Theme.text(this, "OK pausa  ·  ◀ ▶ 10 s  ·  ▲ responder  ·  ▼ ocultar", 13, Theme.MUTED, false);
         top.addView(keys);
         bar.addView(top);
 
@@ -152,10 +155,14 @@ public class MediaActivity extends Activity {
         panel.addView(textRow);
         bar.addView(panel);
 
+        seekToast = Theme.text(this, "", 30, Theme.TEXT, true);
+        seekToast.setBackground(Theme.round(this, 0xCC1C1A18, 16, Theme.ORANGE, 2));
+        seekToast.setPadding(Theme.dp(this, 22), Theme.dp(this, 10), Theme.dp(this, 22), Theme.dp(this, 10));
+        seekToast.setVisibility(View.GONE);
+        root.addView(seekToast, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         setContentView(root);
         if (rId != null) Hub.markSeen(this, rId);
         load(0);
-        if (rAsk != null) showPanel();   // si Claude pregunta algo, el panel ya visible
         Log2.i("MediaActivity abierta para " + rId + " elementos=" + (rItems == null ? 0 : rItems.length()));
     }
 
@@ -246,7 +253,28 @@ public class MediaActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- respuesta
+    private void setBarLevel(int lvl) {
+        barLevel = Math.max(0, Math.min(2, lvl));
+        bar.setVisibility(barLevel == 0 ? View.GONE : View.VISIBLE);
+        if (barLevel == 2) showPanel();
+        else { panel.setVisibility(View.GONE); textRow.setVisibility(View.GONE); getWindow().getDecorView().requestFocus(); }
+    }
+
+    private void seekBy(int ms) {
+        int dur = video.getDuration();
+        int to = Math.max(0, Math.min(dur > 0 ? dur - 500 : Integer.MAX_VALUE, video.getCurrentPosition() + ms));
+        video.seekTo(to);
+        seekToast.setText((ms > 0 ? "+" : "-") + Math.abs(ms / 1000) + " s  →  " + fmt(to));
+        seekToast.setVisibility(View.VISIBLE);
+        h.removeCallbacks(hideToast);
+        h.postDelayed(hideToast, 1200);
+    }
+
+    private final Runnable hideToast = () -> seekToast.setVisibility(View.GONE);
+
     private void showPanel() {
+        barLevel = 2;
+        bar.setVisibility(View.VISIBLE);
         panel.setVisibility(View.VISIBLE);
         ((LinearLayout) panel.getChildAt(0)).getChildAt(0).requestFocus();
     }
@@ -293,35 +321,51 @@ public class MediaActivity extends Activity {
     // ---------------------------------------------------------------- mando
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
-        boolean panelOpen = panel.getVisibility() == View.VISIBLE;
+        boolean panelOpen = barLevel == 2;
         boolean isVideo = video.getVisibility() == View.VISIBLE;
+        int step = e.getRepeatCount() > 3 ? 30000 : 10000;   // mantener pulsado acelera
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (!panelOpen) { showPanel(); return true; }
+                if (!panelOpen) { setBarLevel(barLevel + 1); return true; }
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (panelOpen && !comment.hasFocus()) { panel.setVisibility(View.GONE); textRow.setVisibility(View.GONE); return true; }
-                break;
+                if (panelOpen && comment.hasFocus()) break;
+                if (panelOpen && !isOnBottomRow()) break;
+                setBarLevel(barLevel - 1); return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                if (!panelOpen && isVideo) { if (video.isPlaying()) video.pause(); else video.start(); return true; }
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (!panelOpen && isVideo) {
+                    if (video.isPlaying()) { video.pause(); seekToast.setText("Pausa  " + fmt(video.getCurrentPosition())); }
+                    else { video.start(); seekToast.setText("▶  " + fmt(video.getCurrentPosition())); }
+                    seekToast.setVisibility(View.VISIBLE); h.removeCallbacks(hideToast); h.postDelayed(hideToast, 1000);
+                    return true;
+                }
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_MEDIA_REWIND:
-                if (!panelOpen) { if (isVideo) video.seekTo(Math.max(0, video.getCurrentPosition() - 5000)); else load(index - 1); return true; }
+                if (!panelOpen) { if (isVideo) seekBy(-step); else load(index - 1); return true; }
                 break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-                if (!panelOpen) { if (isVideo) video.seekTo(Math.min(video.getDuration(), video.getCurrentPosition() + 5000)); else load(index + 1); return true; }
+                if (!panelOpen) { if (isVideo) seekBy(step); else load(index + 1); return true; }
                 break;
             case KeyEvent.KEYCODE_BACK:
-                if (panelOpen) { panel.setVisibility(View.GONE); textRow.setVisibility(View.GONE); return true; }
+                if (panelOpen) { setBarLevel(1); return true; }
+                if (barLevel == 0) { setBarLevel(1); return true; }
                 leave("Atras en la revision");
                 return true;
             default:
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /** true si el foco esta en la fila de botones (para que abajo cierre el panel). */
+    private boolean isOnBottomRow() {
+        View f = getCurrentFocus();
+        return f != null && f.getParent() == panel.getChildAt(0);
     }
 
     @Override protected void onStop() { super.onStop(); if (isFinishing()) stopVideo(); }
